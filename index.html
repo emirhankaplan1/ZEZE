@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ZEZE ❤️ LOVE</title>
+    <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden; /* Kaydırma çubuklarını gizle */
+            background-color: #ffe6f0; 
+            font-family: 'Quicksand', sans-serif;
+            touch-action: none; /* Mobilde sayfa kaydırmayı engelle */
+            user-select: none; /* Metin seçimini engelle */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #ffcce0, #ffe6f0);
+        }
+
+        /* ARAYÜZ */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            font-family: 'Pacifico', cursive;
+            font-size: 45px; /* Mobilde taşmaması için biraz küçüldü */
+            color: #d63384;
+            margin: 0 0 10px 0;
+            text-shadow: 2px 2px 0px #fff;
+            line-height: 1.2;
+        }
+
+        /* Hikaye Metni */
+        .story-text {
+            font-size: 16px;
+            color: #555;
+            background: #fff0f5;
+            padding: 15px;
+            border-radius: 15px;
+            border: 2px dashed #d63384;
+            margin-bottom: 25px;
+            max-width: 500px;
+            box-shadow: 0 5px 15px rgba(214, 51, 132, 0.1);
+        }
+
+        button {
+            background-color: #d63384;
+            color: white;
+            border: none;
+            padding: 15px 50px;
+            font-size: 22px;
+            border-radius: 50px;
+            font-family: 'Quicksand', sans-serif;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(214, 51, 132, 0.4);
+            transition: transform 0.1s;
+        }
+
+        button:active { transform: scale(0.95); }
+
+        #hud {
+            position: absolute;
+            top: 20px; left: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #d63384;
+            pointer-events: none;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 8px 20px;
+            border-radius: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="hud" class="hidden">💖 SKOR: <span id="scoreEl">0</span></div>
+
+    <div id="startScreen" class="overlay">
+        <h1>ZEZE ❤️ LOVE</h1>
+        
+        <div class="story-text">
+            Düğün manyağı <b>Zeynep</b>, düğün tarihini sürekli erteleyen <b>Emir</b>'den kaçabilecek mi?
+            <br><br>
+            👰 Gelinlikleri topla!<br>
+            😡 "Emir" isminden kaç!
+        </div>
+
+        <button onclick="startGame()">AŞKA KOŞ</button>
+        <p style="font-size: 12px; color: #888; margin-top: 20px;">Parmağınla veya Mouse ile Yönlendir</p>
+    </div>
+
+    <div id="gameOverScreen" class="overlay hidden">
+        <h1 style="color:#c0392b">EYVAH! 😱</h1>
+        <p style="font-size: 20px; color:#666;">Emir seni yakaladı ve yine tarihi erteledi!</p>
+        <p style="font-size: 24px; font-weight: bold; color:#d63384; margin: 20px 0;">TOPLANAN GELİNLİK: <span id="finalScore">0</span></p>
+        <button onclick="startGame()">TEKRAR DENE</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Ekran boyutunu ayarla
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- DEĞİŞKENLER ---
+        let gameRunning = false;
+        let score = 0;
+        let speed = 3; 
+        let frameCount = 0;
+
+        let player = {
+            x: canvas.width / 2,
+            y: 0, // Yükseklik resize sonrası ayarlanacak
+            size: 60, // Karakter boyutu
+            emoji: "👩‍🦰"
+        };
+
+        let items = [];
+        let hearts = [];
+
+        // --- OYUN AKIŞI ---
+
+        function startGame() {
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+
+            // Değişkenleri Sıfırla
+            score = 0;
+            speed = 4; // Biraz daha seri başlasın
+            items = [];
+            hearts = [];
+            frameCount = 0;
+            
+            document.getElementById('scoreEl').innerText = score;
+            
+            // Oyuncuyu konumlandır
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 100;
+
+            gameRunning = true;
+            loop();
+        }
+
+        function spawnItem() {
+            const padding = 40; // Kenarlardan boşluk
+            const x = Math.random() * (canvas.width - padding * 2) + padding;
+            
+            // %70 Gelinlik, %30 Emir
+            const isGood = Math.random() > 0.3;
+            
+            items.push({
+                x: x,
+                y: -50,
+                type: isGood ? 'good' : 'bad',
+                text: isGood ? '👰' : 'Emir',
+                speed: speed + Math.random() * 2,
+                size: isGood ? 45 : 30 // Emir yazısı biraz daha küçük olsun
+            });
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            frameCount++;
+            
+            // Zorluk Artışı
+            if (frameCount % 500 === 0) speed += 0.5;
+            
+            // Eşya Düşürme Sıklığı
+            let spawnInterval = Math.max(20, 50 - Math.floor(score));
+            if (frameCount % spawnInterval === 0) {
+                spawnItem();
+            }
+
+            // Eşyaları Hareket Ettir
+            for (let i = items.length - 1; i >= 0; i--) {
+                let item = items[i];
+                item.y += item.speed;
+
+                // Çarpışma Kontrolü (Basit Mesafe)
+                // Dikeyde ve Yatayda yakınlık kontrolü
+                let xDist = Math.abs(item.x - player.x);
+                let yDist = Math.abs(item.y - player.y);
+
+                if (xDist < 40 && yDist < 40) {
+                    if (item.type === 'good') {
+                        // Gelinlik
+                        score++;
+                        document.getElementById('scoreEl').innerText = score;
+                        items.splice(i, 1);
+                        // Efekt
+                        hearts.push({ x: player.x, y: player.y - 50, alpha: 1.0, text: "❤️" });
+                    } else {
+                        // Emir
+                        gameOver();
+                    }
+                }
+                // Ekrandan çıktıysa sil
+                else if (item.y > canvas.height + 50) {
+                    items.splice(i, 1);
+                }
+            }
+
+            // Kalp Efektlerini Güncelle
+            for (let i = hearts.length - 1; i >= 0; i--) {
+                let h = hearts[i];
+                h.y -= 2;
+                h.alpha -= 0.02;
+                if(h.alpha <= 0) hearts.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            // Arka planı temizle
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Oyuncuyu Çiz
+            ctx.font = "60px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(player.emoji, player.x, player.y);
+
+            // Eşyaları Çiz
+            items.forEach(item => {
+                if (item.type === 'good') {
+                    ctx.font = "50px Arial";
+                    ctx.fillStyle = "black"; // Gelinlik rengi
+                } else {
+                    ctx.font = "bold 30px Quicksand";
+                    ctx.fillStyle = "#c0392b"; // Emir yazısı rengi
+                }
+                ctx.fillText(item.text, item.x, item.y);
+            });
+            
+            // Kalpleri Çiz
+            ctx.font = "30px Arial";
+            hearts.forEach(h => {
+                ctx.globalAlpha = h.alpha;
+                ctx.fillText(h.text, h.x, h.y);
+                ctx.globalAlpha = 1.0;
+            });
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalScore').innerText = score;
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        function loop() {
+            if (gameRunning) {
+                update();
+                draw();
+                requestAnimationFrame(loop);
+            }
+        }
+
+        // --- EVRENSEL KONTROL SİSTEMİ (PC & MOBİL) ---
+        
+        function movePlayer(targetX) {
+            if (!gameRunning) return;
+            
+            player.x = targetX;
+
+            // SINIRLARI KORU (Donma hatasını önleyen kısım)
+            // Karakterin yarısı kadar boşluk bırak
+            let edgeLimit = 30; 
+            if (player.x < edgeLimit) player.x = edgeLimit;
+            if (player.x > canvas.width - edgeLimit) player.x = canvas.width - edgeLimit;
+        }
+
+        // PC (Mouse)
+        window.addEventListener('mousemove', (e) => {
+            movePlayer(e.clientX);
+        });
+
+        // Mobil (Touch)
+        window.addEventListener('touchmove', (e) => {
+            // Sayfa kaymasını engelle
+            e.preventDefault(); 
+            // İlk parmağın X konumunu al
+            movePlayer(e.touches[0].clientX);
+        }, { passive: false });
+
+        // Mobil için dokunma başlangıcında da hareket etsin (Tıklayınca oraya gitmesi için)
+        window.addEventListener('touchstart', (e) => {
+             if(gameRunning) {
+                 // e.preventDefault() burada gerekmez, butonlara basabilmek için
+                 movePlayer(e.touches[0].clientX);
+             }
+        }, { passive: false });
+
+    </script>
+</body>
+</html>
